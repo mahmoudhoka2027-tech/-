@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101827"><title>حاسب لتعرف | معرض الاستيكرات</title>
+<style>
+:root{--bg:#0b1220;--panel:#121e31;--line:#263750;--gold:#e8bd67;--muted:#aab7ca}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at top,#1c2b43,#0b1220 55%);color:#f6f7fb;font-family:Tahoma,Arial,sans-serif;min-height:100vh}
+header{padding:30px 18px;text-align:center;border-bottom:1px solid var(--line)}h1{margin:0;color:var(--gold);font-size:clamp(30px,6vw,48px)}header p{color:var(--muted);margin:12px 0 0}
+main{max-width:1050px;margin:26px auto;padding:0 16px}.toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:18px}
+h2{font-size:22px;margin:0}.btn{border:1px solid var(--gold);background:var(--gold);color:#171717;padding:11px 16px;border-radius:12px;font-weight:bold;cursor:pointer}.btn.alt{background:transparent;color:var(--gold)}.btn.danger{background:#702c36;color:white;border-color:#a84b58}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,1fr));gap:14px}.item{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:12px;text-align:center;overflow:hidden}.item img{width:100%;height:145px;object-fit:contain;background:#fff;border-radius:10px}.item p{margin:10px 0 0;overflow-wrap:anywhere}.empty{color:var(--muted);text-align:center;padding:50px 10px;border:1px dashed var(--line);border-radius:16px}
+dialog{border:1px solid var(--line);border-radius:18px;background:var(--panel);color:white;width:min(94vw,440px);padding:22px}dialog::backdrop{background:#000b}label{display:block;margin:12px 0 6px;color:var(--muted)}input{width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:#0b1220;color:white}button{font:inherit}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.note{color:var(--muted);font-size:13px;line-height:1.7}.error{color:#ff9b9b;min-height:22px}
+</style></head>
+<body>
+<header><h1>حاسب لتعرف</h1><p>معرض الاستيكرات — استيكرات جديدة من مكان واحد</p></header>
+<main>
+<div class="toolbar"><h2>معرض الاستيكرات</h2><button class="btn alt" id="ownerBtn">لوحة المالك</button></div>
+<div id="gallery" class="grid"></div>
+</main>
+<dialog id="loginDialog"><h2>دخول المالك</h2><label>كلمة المرور</label><input id="password" type="password" autocomplete="current-password"><div class="error" id="loginError"></div><div class="actions"><button class="btn" id="loginBtn">دخول</button><button class="btn alt" data-close="loginDialog">إلغاء</button></div></dialog>
+<dialog id="ownerDialog"><h2>لوحة المالك</h2><label>اسم الاستيكر (اختياري)</label><input id="stickerName" maxlength="70" placeholder="مثال: ضحكة"><label>اختار الصورة</label><input id="imageFile" type="file" accept="image/*"><p class="note">بعد الضغط على إضافة، الصورة هتظهر في المعرض عند كل الناس اللي بتفتح نفس رابط الموقع.</p><div class="error" id="ownerError"></div><div class="actions"><button class="btn" id="addBtn">إضافة للمعرض</button><button class="btn alt" id="logoutBtn">خروج</button><button class="btn alt" data-close="ownerDialog">إغلاق</button></div></dialog>
+<script>
+const $=id=>document.getElementById(id);
+async function api(url,opts={}){const r=await fetch(url,{credentials:"same-origin",...opts});let d={};try{d=await r.json()}catch{}if(!r.ok)throw new Error(d.error||"حصل خطأ");return d}
+async function load(){try{const [items,me]=await Promise.all([api("/api/stickers"),api("/api/me")]);const g=$("gallery");g.innerHTML="";if(!items.length){g.innerHTML='<div class="empty" style="grid-column:1/-1">لسه مفيش استيكرات. استنى أول إضافة من المالك!</div>';return}items.forEach(x=>{const el=document.createElement("article");el.className="item";const img=document.createElement("img");img.src=x.image;img.alt=x.name;const p=document.createElement("p");p.textContent=x.name;el.append(img,p);if(me.isOwner){const b=document.createElement("button");b.className="btn danger";b.style.marginTop="10px";b.textContent="حذف";b.onclick=async()=>{if(confirm("تحذف الاستيكر؟")){await api("/api/stickers/"+encodeURIComponent(x.id),{method:"DELETE"});load()}};el.append(b)}g.append(el)})}catch(e){$("gallery").innerHTML='<div class="empty" style="grid-column:1/-1">تعذر تحميل المعرض: '+e.message+'</div>'}}
+$("ownerBtn").onclick=async()=>{const me=await api("/api/me");(me.isOwner? $("ownerDialog"):$("loginDialog")).showModal()};
+$("loginBtn").onclick=async()=>{try{await api("/api/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({password:$("password").value})});$("loginDialog").close();$("password").value="";$("loginError").textContent="";$("ownerDialog").showModal();load()}catch(e){$("loginError").textContent=e.message}};
+$("addBtn").onclick=async()=>{const f=$("imageFile").files[0];if(!f){$("ownerError").textContent="اختار صورة الأول";return}const fd=new FormData();fd.append("image",f);fd.append("name",$("stickerName").value);$("addBtn").disabled=true;try{await api("/api/stickers",{method:"POST",body:fd});$("ownerError").textContent="";$("imageFile").value="";$("stickerName").value="";$("ownerDialog").close();load()}catch(e){$("ownerError").textContent=e.message}finally{$("addBtn").disabled=false}};
+$("logoutBtn").onclick=async()=>{await api("/api/logout",{method:"POST"});$("ownerDialog").close();load()};
+document.querySelectorAll("[data-close]").forEach(b=>b.onclick=()=>$(b.dataset.close).close());
+load();
+</script></body></html>
